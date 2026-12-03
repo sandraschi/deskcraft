@@ -18,16 +18,17 @@ Part of the back-office craft suite: `mcp-central-docs/projects/craft-fleet-expa
 3. Answer consistently (macros) without losing thread headers.
 4. Hand bugs to engineering and unhappy customers to account management without copy-paste.
 
-## Today (v0.1.0)
+## Today (v0.2.0)
 
 - Ingest `.eml` / maildir with MIME decoding; idempotent; dry run; per-file errors.
 - Threading by headers, `[D-n]` tag, then subject + requester within 30 days; own replies recognised by support address.
 - Tickets with status, priority, assignee, tags, notes, history.
 - Business-hours SLA (AT holidays from craft-biz) with due times and at-risk warning.
 - Reply drafts as RFC 5322 `.eml` (CRLF, UTF-8, RFC 2047 subject, In-Reply-To, References), macros with placeholders, mark-as-sent.
-- Bus events: `ticket.escalated` -> taskcraft (verified end to end), `signal.negative` -> gaincraft (queued until gaincraft exists).
+- Bus events: `ticket.escalated` -> taskcraft (verified end to end), `signal.negative` -> gaincraft (verified end to end).
 - 14 MCP tools (docs/TOOLS.md, generated and test-checked), CLI with tables and a conversation view.
 - Desktop window (0.2.0): views with counts, ticket table with SLA badges, ticket page (properties, SLA bars, conversation, reply composer with macros, drafts with mark-as-sent, internal notes, escalation, history), status board, unhappy customers, macros, ingest, settings. All 14 tools reachable (test-checked).
+- Shipped release `v0.2.0` on GitHub with NSIS installer, portable zip, plain binaries, `.mcpb` bundle, and `SHA256SUMS.txt`.
 
 ## Boundaries
 
