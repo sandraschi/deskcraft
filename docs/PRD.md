@@ -1,5 +1,17 @@
 # deskcraft PRD
 
+## Part 1: What DeskCraft Is (For Founders & Friends)
+
+When a customer emails your small team with a problem, you want to reply quickly, keep the whole conversation thread together, and make sure a real bug actually reaches the people who can fix it — without paying hundreds a month for a giant enterprise helpdesk.
+
+**DeskCraft** is a calm, local-first customer support desk built for teams of one to ten people. Incoming customer emails become clear support tickets, you draft replies with the conversation history intact, response-time targets are measured fairly in business hours, and genuine product bugs or unhappy-customer signals flow cleanly to your task tracker and customer-health dashboard.
+
+**What DeskCraft deliberately does not do:** It never fires off automated replies to customers behind your back — every message stays a draft until a human approves and sends it.
+
+---
+
+## Part 2: Engineering & Acceptance Specification
+
 ## What it is
 
 A local-first support desk for a 1-10 person business: customer e-mails become tickets, replies are drafted with threading intact, service levels are measured in business hours, and problems flow on to engineering (taskcraft) and account health (gaincraft). Pure Rust, ArtCraft pattern: one engine, CLI + MCP + desktop window.
