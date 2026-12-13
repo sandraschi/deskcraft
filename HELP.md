@@ -1,3 +1,99 @@
+# DeskCraft Help
+
+## Get Started
+
+DeskCraft turns support e-mail into tickets for a business of one to ten people. It reads mail
+files, drafts replies as `.eml` files and **never sends anything**: you send from your own mail
+client.
+
+### First steps
+
+1. **Start the window** (`deskcraft-app`, or `start.bat`) and press Load demo data to look
+   around.
+2. **Set your support address** in Settings (or `deskcraft config --address ...`); mail from it
+   counts as your reply.
+3. **Ingest mail**: choose a folder of `.eml` files or a maildir, press Dry run, then Ingest.
+4. **Answer a ticket**: open it, write in Reply (or pick a macro), Create draft, send it from your
+   mail client, then mark it as sent.
+5. **Watch SLA at risk** and the board of New, Open, Pending and Solved.
+
+## Functions
+
+- **Ingest** `.eml` files and maildirs, with threading and duplicates skipped.
+- **Tickets** with status, priority, assignee, tags, internal notes and history.
+- **Replies** as `.eml` drafts with placeholders; mark as sent afterwards.
+- **Macros**: reply text plus the status and tags they set.
+- **SLA** in business hours (Mon-Fri 08:00-17:00, Austrian holidays excluded), with an at-risk
+  warning.
+- **Board** with swimlanes by priority.
+- **Escalation** to TaskCraft and **unhappy-customer signals** to GainCraft.
+
+## Usage (GUI, CLI & MCP)
+
+### In the window
+
+Views on the left (All unsolved, Unassigned, Urgent and high, SLA at risk, Pending, Recently
+solved), the Board, Unhappy customers, Macros, Ingest mail and Settings. Ctrl+K opens every
+command with a form; F5 reloads. The table "In the window" below maps each task to its place.
+
+### CLI
+
+```powershell
+deskcraft ingest D:\Mail\Support --dry-run
+deskcraft list
+deskcraft reply D-12 --macro geloest
+deskcraft sla
+```
+
+Add `--json` for machine-readable output; `deskcraft <command> --help` shows all options.
+
+### MCP
+
+`deskcraft mcp` serves every command as a tool (`desk_ingest`, `desk_ticket_update`,
+`desk_reply_draft`, `desk_sla_status` and the rest; full list in `docs/TOOLS.md`). Agent actions
+appear in the ticket history with the actor `agent`.
+
+## Tips & Tricks
+
+- Always run an ingest with Dry run first; a real ingest is safe to repeat.
+- Ingest your Sent folder too: replies are recognised by Message-ID and not stored twice.
+- Put the status and tags into a macro so one click answers and files the ticket.
+- Use Pending for tickets waiting on the customer.
+- Use an internal note for what only the team should read.
+
+## Common Pitfalls & Safety
+
+- **Nothing is sent by DeskCraft.** A draft is not an answer until you send it and mark it as sent.
+- **Outlook drag-and-drop gives `.msg` files**, which DeskCraft cannot read; export `.eml`
+  instead (see Getting mail in).
+- **The SLA clock does not pause while a ticket is pending** (known gap).
+- **Unhappy-customer signals are keyword based**, not sentiment analysis; check them before
+  sending them to GainCraft.
+- **A reply can become a new ticket** when the client dropped the thread headers; merge by hand.
+- **The MCP server only reads folders** allowed with `--allow-path`.
+- **Demo data only so far**: DeskCraft has not been run against a real support mailbox.
+
+## Planned Extensions
+
+From `docs/PRD.md` and `docs/TIERED_PLAN.md` (as of 2026-12-13):
+
+- Sending through SMTP once credentials can come from the Windows Credential Manager (craft-biz
+  secrets, not built).
+- The full eight-menu bar and the five-dialog Help suite.
+- Navigation that follows the fleet pattern, a glyph check, `--smoke` parity and a standalone
+  NSIS installer.
+
+## Other Crafts
+
+- **TaskCraft** receives escalations (once per ticket); `taskcraft inbox-drain` turns them into
+  issues.
+- **GainCraft** receives unhappy-customer signals for account health (`signals --emit`).
+- **SMBCraft** embeds DeskCraft as its support desk.
+
+## Reference
+
+The task guide that follows was the whole of this file before 2026-12-13 and is kept as it was.
+
 # deskcraft help
 
 Task-oriented guide. Every command below also exists as an MCP tool (see [docs/TOOLS.md](docs/TOOLS.md)); add `--json` to any command for machine-readable output. `deskcraft <command> --help` shows all options.
