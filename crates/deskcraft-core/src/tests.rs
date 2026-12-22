@@ -74,9 +74,14 @@ fn demo_threads_all_three_ways() {
     let t1 = c.desk.ticket("D-1").unwrap();
     assert_eq!(t1.subject, "Drucker im Büro druckt nicht");
     assert_eq!(t1.message_count, 4);
+    // The desk keeps local wall time, so 10:05 +0100 reads differently elsewhere.
+    let replied = chrono::DateTime::parse_from_rfc3339("2026-11-02T10:05:00+01:00")
+        .unwrap()
+        .with_timezone(&Local)
+        .naive_local();
     assert_eq!(
         t1.first_response_at,
-        Some(at(2, 10, 5)),
+        Some(replied),
         "reply found in ingest stops the clock"
     );
     assert_eq!(
@@ -168,7 +173,9 @@ fn ingest_folder_is_idempotent_and_confined() {
         ),
         (Some(2), Some(0))
     );
-    assert!(call(c, "desk_ingest", json!({ "path": "C:/Windows" }))
+    // A folder that exists on every OS but is not under the allowed root.
+    let outside = env!("CARGO_MANIFEST_DIR");
+    assert!(call(c, "desk_ingest", json!({ "path": outside }))
         .unwrap_err()
         .contains("outside"));
 }
