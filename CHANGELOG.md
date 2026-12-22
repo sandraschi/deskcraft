@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0 - 2026-12-22
+
+- Window: eleven skins, and a tabbed Help Center with readable tables and links (craft-biz v0.3.7).
+- MIT and Apache-2.0 licence files; the source builds from a fresh clone, without a craft-biz checkout beside it.
+- Installer: asks you to close a running app before installing or uninstalling.
+
 ## 0.2.0 - 2026-11-11
 
 - Desktop window rebuilt on the shared craft-biz-ui frame, laid out like a help desk: views with counts, ticket table with SLA badges, ticket page (properties, SLA bars, conversation, reply composer with macro picker, drafts with Mark as sent and Show in folder, internal notes, escalation to taskcraft, history), status board with drag and drop, unhappy customers with Send to gaincraft, macros, ingest with folder picker and dry run, settings.

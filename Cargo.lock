@@ -852,7 +852,7 @@ checksum = "017b75b5fbc5806d490da36acc5c4d0e4ae1b69890d02f24c268da971813fbc1"
 
 [[package]]
 name = "deskcraft-app"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "chrono",
  "craft-biz",
@@ -867,7 +867,7 @@ dependencies = [
 
 [[package]]
 name = "deskcraft-core"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "chrono",
  "craft-biz",
@@ -881,7 +881,7 @@ dependencies = [
 
 [[package]]
 name = "deskcraft-mcp"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "clap",
  "craft-biz",
@@ -892,7 +892,7 @@ dependencies = [
 
 [[package]]
 name = "deskcraft-store"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "chrono",
  "rusqlite",
