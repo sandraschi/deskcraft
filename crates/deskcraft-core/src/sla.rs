@@ -1,5 +1,6 @@
-//! Service levels in business hours: Mon-Fri 08:00-17:00 local time, Austrian
-//! public holidays excluded (craft-biz holidays). Targets per priority.
+//! Service levels in business hours: Mon-Fri 08:00-17:00 in the desk's time zone
+//! (`desk_config timezone`, default Europe/Vienna), Austrian public holidays
+//! excluded (craft-biz holidays). Targets per priority.
 //!
 //! Known simplification: `pending` (waiting on the customer) does not pause the
 //! clock yet.

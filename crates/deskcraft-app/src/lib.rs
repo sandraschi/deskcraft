@@ -7,7 +7,7 @@
 //! MCP). Reads use the store and `sla_json` (no side effects).
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use chrono::{Local, NaiveDateTime};
+use chrono::NaiveDateTime;
 use craft_biz::bus::Bus;
 use craft_biz_ui::app::{self, Frame, NavEntry, SuiteApp, Wiring};
 use craft_biz_ui::kanban::{self, Board, Card, Column, Lane};
@@ -15,7 +15,7 @@ use craft_biz_ui::table::{Cell, Col, Table, TableEvent};
 use craft_biz_ui::theme::{self, semibold};
 use craft_biz_ui::widgets::{self, Kpi};
 use craft_biz_ui::Tone;
-use deskcraft_core::{dispatch, sla_json, tools, Command, Confinement, Ctx};
+use deskcraft_core::{desk_now, dispatch, sla_json, tools, Command, Confinement, Ctx};
 use deskcraft_store::{Desk, HistoryRow, Macro, Message, Priority, Status, Ticket};
 use egui::{RichText, Ui};
 use serde_json::{json, Value};
@@ -99,10 +99,6 @@ pub struct DeskApp {
     note: String,
     ingest_path: String,
     board_lanes: bool,
-}
-
-fn now() -> NaiveDateTime {
-    Local::now().naive_local()
 }
 
 fn prio_tone(p: Priority) -> Tone {
@@ -199,10 +195,12 @@ fn dt(s: &NaiveDateTime) -> String {
 
 impl DeskApp {
     pub fn new(ctx: Ctx, db: String) -> DeskApp {
+        // `reload` sets it again and reports an unreadable time zone.
+        let now = desk_now(&ctx.desk).unwrap_or_default();
         DeskApp {
             ctx,
             db,
-            now: now(),
+            now,
             rows: Vec::new(),
             solved: Vec::new(),
             macros: Vec::new(),
@@ -1147,6 +1145,7 @@ impl DeskApp {
                 (f.t("Adresse", "Address"), "support_address"),
                 (f.t("Absendername", "Sender name"), "support_name"),
                 (f.t("Signatur", "Signature"), "signature"),
+                (f.t("Zeitzone", "Time zone"), "timezone"),
                 (f.t("Postausgang", "Outbox"), "outbox"),
             ] {
                 widgets::field(ui, label, |ui| {
@@ -1160,6 +1159,7 @@ impl DeskApp {
                         ("support_address", &get("support_address")),
                         ("support_name", &get("support_name")),
                         ("signature", &get("signature")),
+                        ("timezone", &get("timezone")),
                     ],
                 );
             }
@@ -1309,7 +1309,7 @@ impl SuiteApp for DeskApp {
         dispatch(&mut self.ctx, cmd)
     }
     fn reload(&mut self) -> Result<(), String> {
-        self.now = now();
+        self.now = desk_now(&self.ctx.desk)?;
         let d = &self.ctx.desk;
         let open = d
             .tickets(

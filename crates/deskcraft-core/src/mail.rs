@@ -3,7 +3,8 @@
 //!
 //! Message-IDs are stored without angle brackets, as `mail-parser` returns them.
 
-use chrono::{DateTime, Local, NaiveDateTime};
+use chrono::{DateTime, NaiveDateTime};
+use chrono_tz::Tz;
 use deskcraft_store::NewMessage;
 use mail_parser::{HeaderValue, MessageParser};
 use sha2::{Digest, Sha256};
@@ -31,8 +32,14 @@ fn ids(v: &HeaderValue) -> Vec<String> {
     .collect()
 }
 
-/// Parse raw message bytes. `now` is used when the mail has no usable Date.
-pub fn parse(raw: &[u8], source: Option<&str>, now: NaiveDateTime) -> Result<NewMessage, String> {
+/// Parse raw message bytes. The Date header becomes wall time in `tz`, the desk's
+/// time zone. `now` (same zone) is used when the mail has no usable Date.
+pub fn parse(
+    raw: &[u8],
+    source: Option<&str>,
+    now: NaiveDateTime,
+    tz: Tz,
+) -> Result<NewMessage, String> {
     let msg = MessageParser::default()
         .parse(raw)
         .ok_or("not an e-mail message")?;
@@ -62,7 +69,7 @@ pub fn parse(raw: &[u8], source: Option<&str>, now: NaiveDateTime) -> Result<New
     let date = msg
         .date()
         .and_then(|d| DateTime::from_timestamp(d.to_timestamp(), 0))
-        .map(|d| d.with_timezone(&Local).naive_local())
+        .map(|d| d.with_timezone(&tz).naive_local())
         .unwrap_or(now);
     let mut body: String = msg
         .body_text(0)
@@ -191,7 +198,7 @@ pub struct Draft<'a> {
     pub subject: &'a str,
     pub in_reply_to: Option<&'a str>,
     pub references: &'a [String],
-    pub date: DateTime<Local>,
+    pub date: DateTime<Tz>,
     pub ticket: &'a str,
     pub body: &'a str,
 }
@@ -241,7 +248,7 @@ mod tests {
     #[test]
     fn parses_mime_encodings_and_threading_headers() {
         let raw = "From: =?utf-8?Q?J=C3=B6rg_Mocky?= <Joerg@Mock.AT>\r\nTo: support@mockdesk.at\r\nSubject: =?utf-8?Q?AW:_Drucker_im_B=C3=BCro_[D-7]?=\r\nDate: Mon, 2 Nov 2026 09:15:00 +0100\r\nMessage-ID: <m2@mock.at>\r\nIn-Reply-To: <s1@mockdesk.at>\r\nReferences: <m1@mock.at> <s1@mockdesk.at>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nLiebe Gr=C3=BC=C3=9Fe aus Wien\r\n";
-        let m = parse(raw.as_bytes(), Some("x.eml"), now()).unwrap();
+        let m = parse(raw.as_bytes(), Some("x.eml"), now(), crate::DEFAULT_TZ).unwrap();
         assert_eq!(m.from_email, "joerg@mock.at");
         assert_eq!(m.from_name.as_deref(), Some("Jörg Mocky"));
         assert_eq!(m.subject, "AW: Drucker im Büro [D-7]");
@@ -253,9 +260,15 @@ mod tests {
             vec!["s1@mockdesk.at", "m1@mock.at"],
             "newest first"
         );
-        assert_eq!(m.date.format("%Y-%m-%d").to_string(), "2026-11-02");
+        assert_eq!(m.date.to_string(), "2026-11-02 09:15:00");
+        // The same mail on a desk in London, and a summer date in Vienna (DST).
+        let london = parse(raw.as_bytes(), None, now(), chrono_tz::Europe::London).unwrap();
+        assert_eq!(london.date.to_string(), "2026-11-02 08:15:00");
+        let july = raw.replace("2 Nov 2026 09:15:00 +0100", "6 Jul 2026 07:15:00 +0000");
+        let july = parse(july.as_bytes(), None, now(), crate::DEFAULT_TZ).unwrap();
+        assert_eq!(july.date.to_string(), "2026-07-06 09:15:00");
         assert_eq!(m.sha256.len(), 64);
-        assert!(parse(b"just text", None, now()).is_err());
+        assert!(parse(b"just text", None, now(), crate::DEFAULT_TZ).is_err());
     }
 
     #[test]
@@ -273,7 +286,7 @@ mod tests {
     #[test]
     fn eml_roundtrips_through_the_parser() {
         let refs = vec!["m1@mock.at".to_string(), "m2@mock.at".to_string()];
-        let date = Local::now();
+        let date = chrono::Utc::now().with_timezone(&crate::DEFAULT_TZ);
         let eml = build_eml(&Draft {
             message_id: "r1@deskcraft.invalid",
             from_name: Some("Support Mock"),
@@ -288,7 +301,7 @@ mod tests {
             body: "Hallo Jörg,\n\nerledigt.",
         });
         assert!(eml.contains("\r\nSubject: =?utf-8?B?"));
-        let back = parse(eml.as_bytes(), None, now()).unwrap();
+        let back = parse(eml.as_bytes(), None, now(), crate::DEFAULT_TZ).unwrap();
         assert_eq!(back.subject, "Re: Drucker im Büro [D-7]");
         assert_eq!(back.from_email, "support@mockdesk.at");
         assert_eq!(back.message_id.as_deref(), Some("r1@deskcraft.invalid"));

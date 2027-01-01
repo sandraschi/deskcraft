@@ -12,8 +12,16 @@ impl Drop for Env {
     }
 }
 
+/// The temp folder by its long name: Windows CI hands out an 8.3 short path
+/// (RUNNER~1), which `Confinement` refuses.
+fn temp_root() -> PathBuf {
+    let t = std::env::temp_dir().canonicalize().unwrap();
+    let s = t.to_string_lossy();
+    PathBuf::from(s.strip_prefix(r"\\?\").unwrap_or(&s))
+}
+
 fn env(tag: &str) -> Env {
-    let dir = std::env::temp_dir().join(format!("deskcraft-{tag}-{}", std::process::id()));
+    let dir = temp_root().join(format!("deskcraft-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let ctx = Ctx {
@@ -74,15 +82,10 @@ fn demo_threads_all_three_ways() {
     let t1 = c.desk.ticket("D-1").unwrap();
     assert_eq!(t1.subject, "Drucker im Büro druckt nicht");
     assert_eq!(t1.message_count, 4);
-    // The desk keeps local wall time, so 10:05 +0100 reads differently elsewhere.
-    let replied = chrono::DateTime::parse_from_rfc3339("2026-11-02T10:05:00+01:00")
-        .unwrap()
-        .with_timezone(&Local)
-        .naive_local();
     assert_eq!(
         t1.first_response_at,
-        Some(replied),
-        "reply found in ingest stops the clock"
+        Some(at(2, 10, 5)),
+        "reply found in ingest stops the clock, in desk time on any computer"
     );
     assert_eq!(
         t1.status,
@@ -100,6 +103,43 @@ fn demo_threads_all_three_ways() {
         "DRINGEND in subject"
     );
     assert!(call(c, "desk_demo_seed", json!({})).is_err());
+}
+
+#[test]
+fn desk_time_zone_drives_ticket_times() {
+    let mut env = env("tz");
+    let c = &mut env.ctx;
+    let shown = call(c, "desk_config", json!({})).unwrap();
+    assert_eq!(shown["timezone"], "Europe/Vienna", "default");
+    let bad = json!({ "timezone": "Europe/Wien", "support_name": "X" });
+    assert!(call(c, "desk_config", bad)
+        .unwrap_err()
+        .contains("not a time zone"));
+    let shown = call(c, "desk_config", json!({})).unwrap();
+    assert!(
+        shown["support_name"].is_null(),
+        "a bad zone changes nothing"
+    );
+    let set = call(c, "desk_config", json!({ "timezone": "Europe/London" })).unwrap();
+    assert_eq!(set["timezone"], "Europe/London");
+    assert!(set["note"].is_null(), "empty desk, nothing to warn about");
+    call(c, "desk_demo_seed", json!({})).unwrap();
+    assert_eq!(
+        c.desk.ticket("D-1").unwrap().first_response_at,
+        Some(at(2, 9, 5)),
+        "10:05 in Vienna is 09:05 in London"
+    );
+    assert_eq!(
+        sla_status(&c.desk, at(9, 12, 0)).unwrap()["timezone"],
+        "Europe/London"
+    );
+    let back = call(c, "desk_config", json!({ "timezone": "Europe/Vienna" })).unwrap();
+    assert!(back["note"].as_str().unwrap().contains("already stored"));
+    assert_eq!(
+        c.desk.ticket("D-1").unwrap().first_response_at,
+        Some(at(2, 9, 5)),
+        "stored times are not rewritten"
+    );
 }
 
 #[test]
@@ -194,7 +234,7 @@ fn reply_draft_is_a_threaded_eml_and_reply_reopens() {
     assert_eq!(r["status"], "solved", "macro sets status");
     let file = PathBuf::from(r["file"].as_str().unwrap());
     let raw = std::fs::read(&file).unwrap();
-    let back = mail::parse(&raw, None, at(9, 12, 0)).unwrap();
+    let back = mail::parse(&raw, None, at(9, 12, 0), DEFAULT_TZ).unwrap();
     assert_eq!(back.subject, "Re: Invoice question [D-2]");
     assert_eq!(back.in_reply_to.as_deref(), Some("i1@mockingbird.example"));
     assert!(back.body.starts_with("Hallo Mia,"));

@@ -4,7 +4,8 @@
 pub mod mail;
 pub mod sla;
 
-use chrono::{Duration, Local, NaiveDateTime};
+use chrono::{DateTime, Duration, NaiveDateTime, Utc};
+pub use chrono_tz::Tz;
 use craft_biz::at::parse_date;
 use craft_biz::bus::Bus;
 pub use craft_biz::confine::Confinement;
@@ -15,6 +16,8 @@ use std::path::{Path, PathBuf};
 
 pub const APP: &str = "deskcraft";
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+/// Time zone of a desk that has not set one (`desk_config timezone`).
+pub const DEFAULT_TZ: Tz = chrono_tz::Europe::Vienna;
 const MAX_FILES: usize = 5000;
 const MAX_MAIL_BYTES: u64 = 25 * 1024 * 1024;
 /// Subject fallback only joins tickets opened within this many days.
@@ -68,6 +71,7 @@ pub enum Command {
         support_address: Option<String>,
         support_name: Option<String>,
         signature: Option<String>,
+        timezone: Option<String>,
     },
     Ingest {
         path: String,
@@ -140,8 +144,28 @@ fn e(err: DeskError) -> String {
 fn flag(a: &Value, k: &str) -> bool {
     a.get(k).and_then(Value::as_bool).unwrap_or(false)
 }
-fn now() -> NaiveDateTime {
-    Local::now().naive_local()
+fn parse_tz(name: &str) -> Result<Tz, String> {
+    let n = name.trim();
+    n.parse::<Tz>()
+        .map_err(|_| format!("{n:?} is not a time zone name (use one like Europe/Vienna)"))
+}
+
+/// The desk's time zone. Mail dates, ticket times and SLA hours are wall time
+/// here, whatever zone the computer runs in.
+pub fn desk_tz(d: &Desk) -> Result<Tz, String> {
+    match d.meta("timezone").map_err(e)? {
+        Some(n) if !n.trim().is_empty() => parse_tz(&n),
+        _ => Ok(DEFAULT_TZ),
+    }
+}
+
+fn zoned_now(d: &Desk) -> Result<DateTime<Tz>, String> {
+    Ok(Utc::now().with_timezone(&desk_tz(d)?))
+}
+
+/// Current wall time in the desk's time zone.
+pub fn desk_now(d: &Desk) -> Result<NaiveDateTime, String> {
+    Ok(zoned_now(d)?.naive_local())
 }
 fn datetime(v: &str) -> Result<NaiveDateTime, String> {
     let t = v.trim();
@@ -198,6 +222,7 @@ impl Command {
                     .get("signature")
                     .and_then(Value::as_str)
                     .map(str::to_string),
+                timezone: opt_s(a, "timezone"),
             },
             "desk_ingest" => Command::Ingest {
                 path: s(a, "path")?.into(),
@@ -293,7 +318,10 @@ pub fn dispatch(ctx: &mut Ctx, cmd: Command) -> Result<Value, String> {
             support_address: addr,
             support_name,
             signature,
+            timezone,
         } => {
+            // Checked first, so a bad name changes nothing.
+            let tz = timezone.as_deref().map(parse_tz).transpose()?;
             if let Some(a) = addr {
                 if !a.contains('@') || a.contains(char::is_whitespace) {
                     return Err(format!("{a:?} is not an e-mail address"));
@@ -308,8 +336,18 @@ pub fn dispatch(ctx: &mut Ctx, cmd: Command) -> Result<Value, String> {
             if let Some(sig) = signature {
                 ctx.desk.set_meta("signature", &sig).map_err(e)?;
             }
+            let mut note = Value::Null;
+            if let Some(tz) = tz {
+                // Compared with the stored value: setting another one must also
+                // repair a stored name that no longer parses.
+                let changed = desk_tz(&ctx.desk).ok() != Some(tz);
+                ctx.desk.set_meta("timezone", tz.name()).map_err(e)?;
+                if changed && ctx.desk.stats().map_err(e)?.messages > 0 {
+                    note = json!("Times already stored keep the clock time they were saved with; the new time zone applies from now on.");
+                }
+            }
             Ok(
-                json!({ "support_address": ctx.desk.meta("support_address").map_err(e)?, "support_name": ctx.desk.meta("support_name").map_err(e)?, "signature": ctx.desk.meta("signature").map_err(e)? }),
+                json!({ "timezone": desk_tz(&ctx.desk)?.name(), "note": note, "support_address": ctx.desk.meta("support_address").map_err(e)?, "support_name": ctx.desk.meta("support_name").map_err(e)?, "signature": ctx.desk.meta("signature").map_err(e)? }),
             )
         }
         Command::Ingest { path, dry_run } => ingest_path(ctx, &path, dry_run),
@@ -345,11 +383,13 @@ pub fn dispatch(ctx: &mut Ctx, cmd: Command) -> Result<Value, String> {
             body,
             macro_name,
         } => reply_draft(ctx, &ticket, body, macro_name),
-        Command::ReplyMarkSent { message, at } => to_json(
-            &ctx.desk
-                .mark_sent(message, at.unwrap_or_else(now), &ctx.actor)
-                .map_err(e)?,
-        ),
+        Command::ReplyMarkSent { message, at } => {
+            let at = match at {
+                Some(t) => t,
+                None => desk_now(&ctx.desk)?,
+            };
+            to_json(&ctx.desk.mark_sent(message, at, &ctx.actor).map_err(e)?)
+        }
         Command::MacroSet {
             name,
             body,
@@ -361,7 +401,13 @@ pub fn dispatch(ctx: &mut Ctx, cmd: Command) -> Result<Value, String> {
                 .map_err(e)?,
         ),
         Command::MacroList => Ok(json!({ "macros": to_json(&ctx.desk.macros().map_err(e)?)? })),
-        Command::Sla { as_of } => sla_status(&ctx.desk, as_of.unwrap_or_else(now)),
+        Command::Sla { as_of } => {
+            let as_of = match as_of {
+                Some(t) => t,
+                None => desk_now(&ctx.desk)?,
+            };
+            sla_status(&ctx.desk, as_of)
+        }
         Command::Escalate {
             ticket,
             details,
@@ -468,7 +514,7 @@ fn ingest_path(ctx: &mut Ctx, path: &str, dry_run: bool) -> Result<Value, String
 
 /// Thread one message into the desk. Same code path for files and the demo.
 pub fn ingest_bytes(d: &Desk, raw: &[u8], source: Option<&str>) -> Result<Outcome, String> {
-    let m = mail::parse(raw, source, now())?;
+    let m = mail::parse(raw, source, desk_now(d)?, desk_tz(d)?)?;
     if d.known_hash(&m.sha256).map_err(e)?
         || m.message_id
             .as_deref()
@@ -576,7 +622,7 @@ fn show(ctx: &Ctx, key: &str) -> Result<Value, String> {
     let mut v = to_json(&t)?;
     v["messages"] = to_json(&ctx.desk.messages(t.id).map_err(e)?)?;
     v["history"] = to_json(&ctx.desk.history(t.id).map_err(e)?)?;
-    v["sla"] = sla_json(&t, now());
+    v["sla"] = sla_json(&t, desk_now(&ctx.desk)?);
     v["escalated"] = json!(ctx.desk.emitted(t.id, "ticket.escalated").map_err(e)?);
     Ok(v)
 }
@@ -606,14 +652,14 @@ fn update(
         let m = NewMessage {
             from_email: actor.clone(),
             subject: "internal note".into(),
-            date: now(),
+            date: desk_now(d)?,
             body: n,
             ..Default::default()
         };
         d.add_message(t.id, "note", &m, false, None).map_err(e)?;
     }
     if let Some(s) = status {
-        t = d.set_status(&t, s, &actor, now()).map_err(e)?;
+        t = d.set_status(&t, s, &actor, desk_now(d)?).map_err(e)?;
     }
     to_json(&t)
 }
@@ -667,7 +713,7 @@ pub fn reply_draft(
     let refs = ctx.desk.thread_ids(t.id).map_err(e)?;
     let id = format!("{}@deskcraft.invalid", uuid::Uuid::now_v7());
     let subject = format!("Re: {} [{}]", t.subject, t.key);
-    let date = Local::now();
+    let date = zoned_now(&ctx.desk)?;
     let eml = mail::build_eml(&mail::Draft {
         message_id: &id,
         from_name: ctx.desk.meta("support_name").map_err(e)?.as_deref(),
@@ -705,7 +751,7 @@ pub fn reply_draft(
     if t.status == Status::New {
         t = ctx
             .desk
-            .set_status(&t, Status::Open, &actor, now())
+            .set_status(&t, Status::Open, &actor, date.naive_local())
             .map_err(e)?;
     }
     if let Some(m) = mac {
@@ -715,7 +761,10 @@ pub fn reply_draft(
             t = ctx.desk.set_tags(&t, &tags, &actor).map_err(e)?;
         }
         if let Some(st) = m.set_status {
-            t = ctx.desk.set_status(&t, st, &actor, now()).map_err(e)?;
+            t = ctx
+                .desk
+                .set_status(&t, st, &actor, date.naive_local())
+                .map_err(e)?;
         }
     }
     Ok(
@@ -758,7 +807,7 @@ pub fn sla_status(d: &Desk, as_of: NaiveDateTime) -> Result<Value, String> {
     };
     rows.sort_by_key(rank);
     Ok(
-        json!({ "as_of": sla::round_to_minute(as_of), "breached": breached, "at_risk": at_risk, "hours": "Mon-Fri 08:00-17:00, AT holidays excluded", "rows": rows }),
+        json!({ "as_of": sla::round_to_minute(as_of), "breached": breached, "at_risk": at_risk, "timezone": desk_tz(d)?.name(), "hours": "Mon-Fri 08:00-17:00, AT holidays excluded", "rows": rows }),
     )
 }
 
@@ -935,7 +984,7 @@ pub fn tools() -> Vec<Value> {
     let dt = json!({ "type": "string", "description": "YYYY-MM-DD HH:MM (default: now)" });
     vec![
         tool("desk_status", "Ticket counts by status, messages, unsent drafts, support address, outbox folder.", json!({}), &[]),
-        tool("desk_config", "Show or set the support address (mails from it count as our replies), the sender name and the reply signature.", json!({ "support_address": {"type":"string"}, "support_name": {"type":"string"}, "signature": {"type":"string"} }), &[]),
+        tool("desk_config", "Show or set the support address (mails from it count as our replies), the sender name, the reply signature and the desk's time zone (ticket times and SLA hours; default Europe/Vienna).", json!({ "support_address": {"type":"string"}, "support_name": {"type":"string"}, "signature": {"type":"string"}, "timezone": {"type":"string","description":"IANA name like Europe/Vienna"} }), &[]),
         tool("desk_ingest", "Read .eml files or a maildir (cur/new) into tickets. Threads by Message-ID / In-Reply-To / References, then [D-n] subject tags, then same requester + subject within 30 days. Re-ingesting is a no-op. dry_run stores nothing.", json!({ "path": {"type":"string"}, "dry_run": {"type":"boolean"} }), &["path"]),
         tool("desk_ticket_list", "Tickets, urgent first. Default: new, open and pending.", json!({ "status": {"type":"array","items":status}, "priority": prio, "assignee": {"type":"string"}, "text": {"type":"string","description":"search subject, requester and message bodies"}, "include_closed": {"type":"boolean"} }), &[]),
         tool("desk_ticket_show", "One ticket with all messages, internal notes, history and SLA clocks.", json!({ "ticket": ticket }), &["ticket"]),

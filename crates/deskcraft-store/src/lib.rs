@@ -74,7 +74,8 @@ pub struct Ticket {
     pub priority: Priority,
     pub assignee: Option<String>,
     pub tags: Vec<String>,
-    /// Local time of the first customer message.
+    /// Time of the first customer message, as wall time in the desk's time zone
+    /// (not the computer's). The other ticket times use the same zone.
     pub opened_at: NaiveDateTime,
     pub first_response_at: Option<NaiveDateTime>,
     pub solved_at: Option<NaiveDateTime>,

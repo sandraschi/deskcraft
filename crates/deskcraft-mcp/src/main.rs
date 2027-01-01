@@ -47,7 +47,7 @@ struct Cli {
 enum Cmd {
     /// Counts, support address, outbox.
     Status,
-    /// Show or set support address, sender name, signature.
+    /// Show or set support address, sender name, signature, time zone.
     Config {
         #[arg(long)]
         address: Option<String>,
@@ -55,6 +55,9 @@ enum Cmd {
         name: Option<String>,
         #[arg(long)]
         signature: Option<String>,
+        /// Desk time zone, like Europe/Vienna (the default).
+        #[arg(long)]
+        timezone: Option<String>,
     },
     /// Read .eml files or a maildir into tickets.
     Ingest {
@@ -198,12 +201,14 @@ fn to_tool(cmd: Cmd) -> Result<(&'static str, Value), String> {
             address,
             name,
             signature,
+            timezone,
         } => (
             "desk_config",
             obj(vec![
                 ("support_address", os(address)),
                 ("support_name", os(name)),
                 ("signature", os(signature)),
+                ("timezone", os(timezone)),
             ]),
         ),
         Cmd::Ingest { path, dry_run } => {
