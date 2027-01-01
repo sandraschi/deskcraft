@@ -6,7 +6,7 @@ is out of date. Every tool is also a CLI verb (`deskcraft --help`). Dotted names
 | Tool | What it does | Required | Optional |
 |---|---|---|---|
 | `desk_status` | Ticket counts by status, messages, unsent drafts, support address, outbox folder. | - | - |
-| `desk_config` | Show or set the support address (mails from it count as our replies), the sender name and the reply signature. | - | `signature`, `support_address`, `support_name` |
+| `desk_config` | Show or set the support address (mails from it count as our replies), the sender name, the reply signature and the desk's time zone (ticket times and SLA hours; default Europe/Vienna). | - | `signature`, `support_address`, `support_name`, `timezone` |
 | `desk_ingest` | Read .eml files or a maildir (cur/new) into tickets. Threads by Message-ID / In-Reply-To / References, then [D-n] subject tags, then same requester + subject within 30 days. Re-ingesting is a no-op. dry_run stores nothing. | `path` | `dry_run` |
 | `desk_ticket_list` | Tickets, urgent first. Default: new, open and pending. | - | `assignee`, `include_closed`, `priority`, `status`, `text` |
 | `desk_ticket_show` | One ticket with all messages, internal notes, history and SLA clocks. | `ticket` | - |

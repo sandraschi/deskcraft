@@ -122,6 +122,8 @@ deskcraft config --address support@yourfirm.at --name "Yourfirm Support" --signa
 
 The support address matters: mail **from** it is treated as your reply (it stops the first-response clock and is never turned into a ticket).
 
+Ticket times and the SLA hours (Mon-Fri 08:00-17:00) use the desk's time zone, Europe/Vienna unless you set another: `deskcraft config --timezone Europe/London`. Set it before reading mail in: times already stored are not converted.
+
 ## Getting mail in
 
 deskcraft reads files; it does not log into a mailbox.

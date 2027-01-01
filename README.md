@@ -49,7 +49,7 @@ Installs the Windows app and the CLI (Start Menu shortcut, CLI on the user PATH)
 - **Ticket page:** properties on the left (status, priority, assignee with "Take it", tags, both SLA clocks as bars, escalate to taskcraft, history), the conversation in the middle (customer, replies, drafts, internal notes), a reply composer with macro picker and an internal note box. Drafts show "Mark as sent" and "Show in folder".
 - **Board** by status: drag to change it, optional swimlanes by priority. Dropping on New is refused (only mail makes a ticket new).
 - **Unhappy customers** with the matched keywords and "Send to gaincraft".
-- **Macros**, **Ingest mail** (folder or file picker, dry run), **Settings** (support address, sender, signature).
+- **Macros**, **Ingest mail** (folder or file picker, dry run), **Settings** (support address, sender, signature, time zone).
 
 Every change goes through the same command path as CLI and MCP. Ctrl+K lists every tool with a form, and a test fails if a tool has no place in the window. High-contrast light and dark, Ctrl+mouse wheel zoom, German and English.
 

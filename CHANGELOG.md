@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- New: The desk has its own time zone (Settings, `deskcraft config --timezone`, `desk_config`), Europe/Vienna unless you change it. Mail dates, ticket times and the SLA hours use it.
+- Fixed: On a computer that is not set to Vienna time, the SLA counted Mon-Fri 08:00-17:00 of that computer's time zone.
+
 ## 0.3.1 - 2026-12-31
 
 - Fixed: Copy and paste work with other programs, and web links open in the browser. Before, neither did. Languages such as Japanese and Chinese show up properly.
